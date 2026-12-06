@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bot MetaTrader</title>
+<style>
+  :root{--bg:#0f1218;--card:#1a1f29;--tx:#e8ecf2;--mut:#8b95a7;--ok:#2ecc71;--bad:#e74c3c;--warn:#f39c12}
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:760px;margin-inline:auto}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  h1{font-size:20px;margin:0}
+  .badge{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+  .badge.sim{background:var(--warn);color:#000}
+  .badge.real{background:var(--bad);color:#fff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .card{background:var(--card);border-radius:12px;padding:12px}
+  .card small{color:var(--mut);display:block;margin-bottom:2px}
+  .card b{font-size:18px}
+  section{background:var(--card);border-radius:12px;padding:12px;margin-bottom:14px}
+  h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{padding:6px 4px;text-align:left;border-bottom:1px solid #262c38}
+  button{width:100%;padding:12px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-size:15px;font-weight:600}
+  pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);max-height:260px;overflow:auto}
+  .pos{color:var(--ok)} .neg{color:var(--bad)}
+</style>
+</head>
+<body>
+<header><h1>Bot MetaTrader</h1><span id="modo" class="badge sim">...</span></header>
+
+<div class="grid">
+  <div class="card"><small>Status</small><b id="status">...</b></div>
+  <div class="card"><small>Par / timeframe</small><b id="par">...</b></div>
+  <div class="card"><small>Saldo</small><b id="saldo">—</b></div>
+  <div class="card"><small>Equity</small><b id="equity">—</b></div>
+  <div class="card"><small>Lucro em aberto</small><b id="lucro">—</b></div>
+  <div class="card"><small>Último sinal</small><b id="sinal" style="font-size:14px">—</b></div>
+</div>
+
+<section>
+  <h2>Posições abertas</h2>
+  <table>
+    <thead><tr><th>Par</th><th>Tipo</th><th>Lote</th><th>Entrada</th><th>Lucro</th></tr></thead>
+    <tbody id="posicoes"></tbody>
+  </table>
+</section>
+
+<section>
+  <button id="btn" data-acao="pause" onclick="alternar()">Pausar bot</button>
+</section>
+
+<section>
+  <h2>Registro</h2>
+  <pre id="logs"></pre>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const num = (v, d=2) => (v === null || v === undefined) ? '—' : Number(v).toFixed(d);
+
+async function carregar(){
+  try{
+    const r = await fetch('/api/status', {credentials:'same-origin'});
+    if(!r.ok) throw new Error(r.status);
+    const s = await r.json();
+    const a = s.account || {};
+    const moeda = a.currency ? ' ' + a.currency : '';
+
+    $('status').textContent = s.status;
+    $('modo').textContent = s.live ? 'REAL' : 'SIMULAÇÃO';
+    $('modo').className = 'badge ' + (s.live ? 'real' : 'sim');
+    $('par').textContent = s.symbol + ' / ' + s.timeframe;
+    $('saldo').textContent = num(a.balance) + moeda;
+    $('equity').textContent = num(a.equity) + moeda;
+    $('lucro').textContent = num(s.open_profit) + moeda;
+    $('lucro').className = s.open_profit >= 0 ? 'pos' : 'neg';
+    $('sinal').textContent = s.last_signal || '—';
+
+    const tb = $('posicoes');
+    tb.replaceChildren();
+    (s.positions || []).forEach(p => {
+      const tr = document.createElement('tr');
+      [p.symbol, p.type, p.volume, num(p.openPrice, 5), num(p.profit)].forEach(v => {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    if(!(s.positions || []).length){
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5; td.textContent = 'Nenhuma posição aberta.';
+      tr.appendChild(td); tb.appendChild(tr);
+    }
+
+    $('logs').textContent = (s.logs || []).join('\n');
+    $('btn').textContent = s.paused ? 'Retomar bot' : 'Pausar bot';
+    $('btn').dataset.acao = s.paused ? 'resume' : 'pause';
+  }catch(e){
+    $('status').textContent = 'sem conexão com o servidor';
+  }
+}
+
+async function alternar(){
+  const acao = $('btn').dataset.acao;
+  await fetch('/api/' + acao, {method:'POST', headers:{'X-Requested-With':'fetch'}, credentials:'same-origin'});
+  carregar();
+}
+
+carregar();
+setInterval(carregar, 5000);
+</script>
+</body>
+</html>

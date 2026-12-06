@@ -1,0 +1,35 @@
+# Blueprint do Render: um único web service (site + bot juntos).
+# Plano "starter" fica sempre ligado; o "free" dorme após 15 min sem acesso.
+# Mantenha UMA instância só (não use autoscaling), senão o bot roda duplicado.
+services:
+  - type: web
+    name: bot-metatrader
+    runtime: python
+    plan: starter
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      # Segredos: o Render pede para você digitar no painel (não vão pro Git)
+      - key: METAAPI_TOKEN
+        sync: false
+      - key: METAAPI_ACCOUNT_ID
+        sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: DASHBOARD_USER
+        value: admin
+      # Segurança: começa em SIMULAÇÃO. Mude para "true" só depois de testar em conta demo.
+      - key: BOT_LIVE
+        value: "false"
+      - key: BOT_SYMBOL
+        value: EURUSD
+      - key: BOT_TIMEFRAME
+        value: 5m
+      - key: BOT_LOT
+        value: "0.01"
+      - key: BOT_MAX_DAILY_LOSS
+        value: "3.0"
